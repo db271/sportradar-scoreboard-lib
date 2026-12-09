@@ -31,7 +31,7 @@ com.sportradar.scoreboard              Scoreboard                     (public AP
 com.sportradar.scoreboard.model        Match, MatchId
 com.sportradar.scoreboard.repository   MatchRepository, InMemoryMatchRepository
 com.sportradar.scoreboard.exception    ScoreboardException, MatchNotFoundException,
-                                       TeamAlreadyPlayingException
+                                       TeamAlreadyPlayingException, TeamNotPlayingException
 com.sportradar.scoreboard.listener     ScoreChangeListener            (extra feature)
 ```
 
@@ -79,6 +79,7 @@ that, implementations need no locking of their own. `InMemoryMatchRepository` wr
   every scoreboard error with one `catch`.
 - `MatchNotFoundException`: update or finish was called for a match that isn't live.
 - `TeamAlreadyPlayingException`: a team in the new match is already playing in a live match.
+- `TeamNotPlayingException`: `getGoals` was called for a team that isn't playing in a live match.
 - Bad arguments (null or blank names, a team playing itself, negative scores) throw the
   standard `IllegalArgumentException`.
 
@@ -91,6 +92,7 @@ Match startMatch(String homeTeam, String awayTeam)
 Match updateScore(String homeTeam, String awayTeam, int homeScore, int awayScore)
 void finishMatch(String homeTeam, String awayTeam)
 List<Match> getSummary()
+int getGoals(String team)
 ```
 
 | Operation | Lock | Behaviour |
@@ -99,6 +101,7 @@ List<Match> getSummary()
 | `updateScore` | write | Looks up the match by `MatchId` (or throws `MatchNotFoundException`), then saves `withScore(...)`. Returns the updated match. |
 | `finishMatch` | write | Looks up the match (or throws `MatchNotFoundException`), then removes it. |
 | `getSummary` | read | Sorts by `totalScore` highest first, then by `startOrder` highest first, and returns `List.copyOf(...)`. |
+| `getGoals` | read | Scans the live matches (O(n)) for the one the team plays in and returns that team's score, or throws `TeamNotPlayingException`. Added after the initial design. |
 
 Checking the expected order from the task: Argentina 3–1 and Germany 2–2 both total 4.
 Argentina was started later, so it comes first.

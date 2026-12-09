@@ -37,6 +37,16 @@ public record MatchId(String homeTeamKey, String awayTeamKey) {
     }
 
     /**
+     * Returns the normalised key of a team name (trimmed and lower-cased), the form used by
+     * {@link #involves(String)}.
+     *
+     * @throws IllegalArgumentException if the name is {@code null} or blank
+     */
+    public static String teamKey(String teamName) {
+        return TeamNames.key(teamName, "team");
+    }
+
+    /**
      * Returns {@code true} if the two matches have at least one team in common, whether as home
      * or away team.
      */
