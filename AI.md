@@ -77,7 +77,8 @@ My prompts, verbatim (including typos), with a short note on what came out of ea
 | 13 | merged, go ahead with next PR | PR #4: score-change listeners (the extra feature), with 14 new tests. A test was checked by breaking the code on purpose to confirm it catches the bug. The review found that a late notification after `removeListener` wasn't documented; this is now in the Javadoc. |
 | 14 | could you rewrite main branch that we will have grouped commits as PR's | I stopped the first attempt (a read-only status check) to make the request more precise. |
 | 15 | could you rewrite main branch that we will have grouped commits as PR's, like they were squased then merged | `main` rebuilt locally as `.gitignore` plus one commit per PR, each checked to have exactly the same files as the original merge. The force push is blocked for Claude, so I ran it myself with `--force-with-lease`. |
-| 16 | go ahead with next PR | PR #5 (this one): final `README.md` and `AI.md`. |
+| 16 | go ahead with next PR | PR #5: final `README.md` and `AI.md`. |
+| 17 | zwrocic liczbę goli na podstawie nazwy druzyny. Jeżeli masz jakieś pytania albo chcesz doprecyzować coś, to proszę się zapytaj. Proszę też zaproponuj zmiany w kodzie. | Claude asked three questions; I chose: goals in the team's current match only, an exception when the team isn't playing, and a separate PR. PR #6 adds `Scoreboard.getGoals(team)`, `Match.goalsOf(team)` and `TeamNotPlayingException`. |
 
 ## Artifacts that guided the implementation
 

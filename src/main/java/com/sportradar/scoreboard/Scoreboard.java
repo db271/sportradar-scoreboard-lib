@@ -2,6 +2,7 @@ package com.sportradar.scoreboard;
 
 import com.sportradar.scoreboard.exception.MatchNotFoundException;
 import com.sportradar.scoreboard.exception.TeamAlreadyPlayingException;
+import com.sportradar.scoreboard.exception.TeamNotPlayingException;
 import com.sportradar.scoreboard.listener.ScoreChangeListener;
 import com.sportradar.scoreboard.model.Match;
 import com.sportradar.scoreboard.model.MatchId;
@@ -24,7 +25,8 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  *
  * <h2>Thread safety</h2>
  * This class is thread-safe. Operations that change the board take an exclusive write lock;
- * {@link #getSummary()} takes a shared read lock, so summaries can be read in parallel.
+ * {@link #getSummary()} and {@link #getGoals(String)} take a shared read lock, so they can run in
+ * parallel.
  * {@link ScoreChangeListener}s are called after the lock is released.
  */
 public final class Scoreboard {
@@ -194,6 +196,30 @@ public final class Scoreboard {
         }
         // Sorting a private copy doesn't need the lock, so it's done after releasing it.
         return matches.stream().sorted(SUMMARY_ORDER).toList();
+    }
+
+    /**
+     * Returns the goals scored so far by a team in its match in progress, whether it plays at home
+     * or away. The name is compared ignoring case and surrounding whitespace.
+     *
+     * @return the team's current score
+     * @throws IllegalArgumentException if {@code team} is {@code null} or blank
+     * @throws TeamNotPlayingException  if the team isn't playing in any match in progress
+     */
+    public int getGoals(String team) {
+        String key = MatchId.teamKey(team);
+        readLock.lock();
+        try {
+            // A team plays in at most one match in progress, so the first match found is the one.
+            for (Match match : repository.findAll()) {
+                if (match.id().involves(key)) {
+                    return match.goalsOf(team);
+                }
+            }
+        } finally {
+            readLock.unlock();
+        }
+        throw new TeamNotPlayingException(team.strip());
     }
 
     /**

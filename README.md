@@ -38,6 +38,8 @@ for (Match match : scoreboard.getSummary()) {
     System.out.println(match);                             // "Spain 10 – Brazil 2", then "Mexico 0 – Canada 5"
 }
 
+int goals = scoreboard.getGoals("brazil");                 // 2: the team's goals in its live match
+
 Match result = scoreboard.finishMatch("Mexico", "Canada"); // removed; returns the final score
 
 // Extra feature: be told about score changes instead of polling the summary
@@ -53,6 +55,7 @@ scoreboard.addListener((previous, current) ->
 | `Match updateScore(home, away, homeScore, awayScore)` | Sets the absolute score; lower values are accepted as corrections. Throws `MatchNotFoundException` if the match isn't in progress. |
 | `Match finishMatch(home, away)` | Removes the match and returns it with its final score. Throws `MatchNotFoundException` if the match isn't in progress. |
 | `List<Match> getSummary()` | Matches in progress, highest total score first; ties go to the most recently started match. Returns an unmodifiable copy. |
+| `int getGoals(team)` | Goals of the team in its match in progress, home or away; the name is compared ignoring case and surrounding whitespace. Throws `TeamNotPlayingException` if the team isn't playing. |
 | `addListener` / `removeListener` | Register or unregister a `ScoreChangeListener` (the extra feature). |
 
 Invalid arguments (`null` or blank team names, a team playing itself, negative scores) throw
@@ -66,7 +69,7 @@ com.sportradar.scoreboard.model        Match, MatchId           immutable value 
 com.sportradar.scoreboard.repository   MatchRepository,         storage you can swap out
                                        InMemoryMatchRepository
 com.sportradar.scoreboard.exception    ScoreboardException, MatchNotFoundException,
-                                       TeamAlreadyPlayingException
+                                       TeamAlreadyPlayingException, TeamNotPlayingException
 com.sportradar.scoreboard.listener     ScoreChangeListener      the extra feature
 ```
 

@@ -91,4 +91,21 @@ class MatchTest {
     void toStringUsesScoreboardFormat() {
         assertThat(new Match("Mexico", "Canada", 0, 5, 1)).hasToString("Mexico 0 – Canada 5");
     }
+
+    @Test
+    void goalsOfReturnsScoreOfHomeOrAwayTeam() {
+        Match match = new Match("Spain", "Brazil", 10, 2, 1);
+
+        assertThat(match.goalsOf("Spain")).isEqualTo(10);
+        assertThat(match.goalsOf(" brazil ")).isEqualTo(2);
+    }
+
+    @Test
+    void goalsOfRejectsTeamNotInMatch() {
+        Match match = new Match("Spain", "Brazil", 10, 2, 1);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> match.goalsOf("Mexico"))
+                .withMessageContaining("Mexico");
+    }
 }

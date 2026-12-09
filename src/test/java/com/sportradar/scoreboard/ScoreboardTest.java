@@ -2,10 +2,14 @@ package com.sportradar.scoreboard;
 
 import com.sportradar.scoreboard.exception.MatchNotFoundException;
 import com.sportradar.scoreboard.exception.TeamAlreadyPlayingException;
+import com.sportradar.scoreboard.exception.TeamNotPlayingException;
 import com.sportradar.scoreboard.model.Match;
 import com.sportradar.scoreboard.repository.InMemoryMatchRepository;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -214,6 +218,69 @@ class ScoreboardTest {
 
             assertThatThrownBy(() -> scoreboard.finishMatch("Mexico", "Canada"))
                     .isInstanceOf(MatchNotFoundException.class);
+        }
+    }
+
+    @Nested
+    class GetGoals {
+
+        @Test
+        void returnsGoalsOfHomeAndAwayTeam() {
+            startWithScore("Spain", "Brazil", 10, 2);
+            startWithScore("Mexico", "Canada", 0, 5);
+
+            assertThat(scoreboard.getGoals("Spain")).isEqualTo(10);
+            assertThat(scoreboard.getGoals("Brazil")).isEqualTo(2);
+            assertThat(scoreboard.getGoals("Mexico")).isZero();
+            assertThat(scoreboard.getGoals("Canada")).isEqualTo(5);
+        }
+
+        @Test
+        void isZeroForNewlyStartedMatch() {
+            scoreboard.startMatch("Mexico", "Canada");
+
+            assertThat(scoreboard.getGoals("Mexico")).isZero();
+            assertThat(scoreboard.getGoals("Canada")).isZero();
+        }
+
+        @Test
+        void matchesTeamIgnoringCaseAndWhitespace() {
+            startWithScore("Spain", "Brazil", 10, 2);
+
+            assertThat(scoreboard.getGoals("  sPAIN ")).isEqualTo(10);
+        }
+
+        @Test
+        void reflectsScoreCorrections() {
+            startWithScore("Spain", "Brazil", 10, 2);
+            scoreboard.updateScore("Spain", "Brazil", 9, 2);
+
+            assertThat(scoreboard.getGoals("Spain")).isEqualTo(9);
+        }
+
+        @Test
+        void rejectsTeamNotPlaying() {
+            scoreboard.startMatch("Spain", "Brazil");
+
+            assertThatThrownBy(() -> scoreboard.getGoals(" Mexico "))
+                    .isInstanceOfSatisfying(TeamNotPlayingException.class,
+                            e -> assertThat(e.getTeam()).isEqualTo("Mexico"));
+        }
+
+        @Test
+        void rejectsTeamWhoseMatchFinished() {
+            startWithScore("Mexico", "Canada", 0, 5);
+            scoreboard.finishMatch("Mexico", "Canada");
+
+            assertThatThrownBy(() -> scoreboard.getGoals("Canada"))
+                    .isInstanceOf(TeamNotPlayingException.class);
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = " ")
+        void rejectsInvalidTeamName(String team) {
+            assertThatIllegalArgumentException().isThrownBy(() -> scoreboard.getGoals(team));
         }
     }
 

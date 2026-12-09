@@ -55,6 +55,25 @@ public record Match(String homeTeam, String awayTeam, int homeScore, int awaySco
     }
 
     /**
+     * Returns the goals scored by the given team in this match. The name is compared ignoring
+     * case and surrounding whitespace.
+     *
+     * @throws IllegalArgumentException if the name is {@code null} or blank, or the team doesn't
+     *                                  play in this match
+     */
+    public int goalsOf(String team) {
+        String key = MatchId.teamKey(team);
+        MatchId id = id();
+        if (key.equals(id.homeTeamKey())) {
+            return homeScore;
+        }
+        if (key.equals(id.awayTeamKey())) {
+            return awayScore;
+        }
+        throw new IllegalArgumentException("Team '" + team.strip() + "' doesn't play in " + this);
+    }
+
+    /**
      * Returns the id of this match.
      */
     public MatchId id() {
