@@ -18,7 +18,7 @@ public class TeamNotPlayingException extends ScoreboardException {
         this.team = team;
     }
 
-    /** Returns the team name as given by the caller. */
+    /** Returns the team name as given by the caller, without surrounding whitespace. */
     public String getTeam() {
         return team;
     }
