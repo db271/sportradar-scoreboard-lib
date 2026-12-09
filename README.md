@@ -184,3 +184,9 @@ The work was delivered as small pull requests, each squashed into one commit on 
 From #3 on, each PR was reviewed right after it was opened, and the findings were fixed
 before merging. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow
 and [AI.md](AI.md) for how AI tools were used, including the full prompt history.
+
+## Next: REST service
+
+The plan to offer the library as a Spring Boot REST service (multi-module build, API,
+live push over SSE, API-key auth, Postgres persistence, Docker and CI) is in
+[`design/REST_SERVICE_PLAN.md`](design/REST_SERVICE_PLAN.md).
