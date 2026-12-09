@@ -32,7 +32,7 @@
 
 ## Code standards
 
-- Java 21, no runtime dependencies.
+- Java 21. `scoreboard-core` has no runtime dependencies; frameworks belong in the service module.
 - Every behaviour change comes with tests (JUnit 5 + AssertJ).
 - Public API gets Javadoc that states its exceptions and thread-safety guarantees.
 - Update `README.md` when assumptions, behaviour or trade-offs change, and `AI.md`
