@@ -12,6 +12,7 @@ import com.sportradar.scoreboard.repository.MatchRepository;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
@@ -25,8 +26,8 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  *
  * <h2>Thread safety</h2>
  * This class is thread-safe. Operations that change the board take an exclusive write lock;
- * {@link #getSummary()} and {@link #getGoals(String)} take a shared read lock, so they can run in
- * parallel.
+ * {@link #getSummary()}, {@link #findMatch(String, String)} and {@link #getGoals(String)} take a
+ * shared read lock, so they can run in parallel.
  * {@link ScoreChangeListener}s are called after the lock is released.
  */
 public final class Scoreboard {
@@ -176,6 +177,26 @@ public final class Scoreboard {
             return finished;
         } finally {
             writeLock.unlock();
+        }
+    }
+
+    /**
+     * Returns the match in progress between the given teams. As in the other operations, the
+     * names are compared ignoring case and surrounding whitespace, and the home and away order
+     * matters.
+     *
+     * @return the match, or an empty {@code Optional} if no match between these teams is in
+     *         progress
+     * @throws IllegalArgumentException if a team name is {@code null} or blank, or both names refer
+     *                                  to the same team
+     */
+    public Optional<Match> findMatch(String homeTeam, String awayTeam) {
+        MatchId id = MatchId.of(homeTeam, awayTeam);
+        readLock.lock();
+        try {
+            return repository.find(id);
+        } finally {
+            readLock.unlock();
         }
     }
 
