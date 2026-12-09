@@ -11,17 +11,29 @@ import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.client.RestClient;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Runs the whole service on a real port and drives it over HTTP, the way a client would.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@DirtiesContext
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "scoreboard.api-key=" + ScoreboardServiceIntegrationTest.API_KEY)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class ScoreboardServiceIntegrationTest {
+
+    static final String API_KEY = "integration-test-key";
 
     @LocalServerPort
     private int port;
@@ -33,6 +45,7 @@ class ScoreboardServiceIntegrationTest {
         // Don't throw on 4xx/5xx; the tests check the status themselves.
         client = RestClient.builder()
                 .baseUrl("http://localhost:" + port)
+                .defaultHeader("X-API-Key", API_KEY)
                 .defaultStatusHandler(status -> true, (request, response) -> { })
                 .build();
     }
@@ -81,7 +94,86 @@ class ScoreboardServiceIntegrationTest {
     void reportsHealthAndPublishesOpenApi() {
         assertThat(client.get().uri("/actuator/health").retrieve().body(String.class)).contains("\"UP\"");
         assertThat(client.get().uri("/v3/api-docs").retrieve().body(String.class))
-                .contains("/api/v1/matches/{homeTeam}/{awayTeam}/score", "/api/v1/teams/{team}/goals");
+                .contains("/api/v1/matches/{homeTeam}/{awayTeam}/score", "/api/v1/teams/{team}/goals",
+                        "/api/v1/matches/events", "X-API-Key");
+    }
+
+    @Test
+    void streamsSummaryThenScoreChanges() throws Exception {
+        startWithScore("Mexico", "Canada", 0, 1);
+
+        HttpClient http = HttpClient.newHttpClient();
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/matches/events"))
+                    .header("Accept", "text/event-stream")
+                    .build();
+            HttpResponse<Stream<String>> response = http.send(request, HttpResponse.BodyHandlers.ofLines());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
+                    type -> assertThat(type).startsWith("text/event-stream"));
+
+            BlockingQueue<String> lines = new LinkedBlockingQueue<>();
+            Thread reader = Thread.ofVirtual().start(() -> response.body().forEach(lines::add));
+            try {
+                assertThat(nextEvent(lines)).containsExactly("event:summary",
+                        "data: [{\"homeTeam\":\"Mexico\",\"awayTeam\":\"Canada\",\"homeScore\":0,\"awayScore\":1,\"totalScore\":1}]");
+
+                client.put().uri("/api/v1/matches/Mexico/Canada/score")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of("homeScore", 1, "awayScore", 1))
+                        .retrieve().toBodilessEntity();
+
+                assertThat(nextEvent(lines)).containsExactly("event:score-changed",
+                        "data: {\"previous\":{\"homeTeam\":\"Mexico\",\"awayTeam\":\"Canada\",\"homeScore\":0,\"awayScore\":1,\"totalScore\":1},"
+                                + "\"current\":{\"homeTeam\":\"Mexico\",\"awayTeam\":\"Canada\",\"homeScore\":1,\"awayScore\":1,\"totalScore\":2}}");
+            } finally {
+                response.body().close();
+                reader.interrupt();
+            }
+        } finally {
+            // close() would wait for the open stream to end; shutdownNow() doesn't.
+            http.shutdownNow();
+        }
+    }
+
+    @Test
+    void writesNeedTheApiKeyButReadsDoNot() {
+        RestClient anonymous = RestClient.builder()
+                .baseUrl("http://localhost:" + port)
+                .defaultStatusHandler(status -> true, (request, response) -> { })
+                .build();
+
+        var write = anonymous.post().uri("/api/v1/matches")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("homeTeam", "Spain", "awayTeam", "Brazil"))
+                .retrieve().toEntity(String.class);
+        assertThat(write.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(write.getHeaders().getContentType()).hasToString("application/problem+json");
+
+        assertThat(anonymous.get().uri("/api/v1/matches").retrieve().toBodilessEntity().getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(anonymous.get().uri("/actuator/health").retrieve().toBodilessEntity().getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(anonymous.get().uri("/actuator/metrics").retrieve().toBodilessEntity().getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(client.get().uri("/actuator/metrics").retrieve().toBodilessEntity().getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
+    /** Reads the lines of the next event, up to the blank line that ends it. */
+    private static List<String> nextEvent(BlockingQueue<String> lines) throws InterruptedException {
+        List<String> event = new ArrayList<>();
+        while (true) {
+            String line = lines.poll(5, TimeUnit.SECONDS);
+            assertThat(line).as("next SSE line within 5 s").isNotNull();
+            if (line.isEmpty()) {
+                if (!event.isEmpty()) {
+                    return event;
+                }
+            } else {
+                event.add(line);
+            }
+        }
     }
 
     private void startWithScore(String homeTeam, String awayTeam, int homeScore, int awayScore) {

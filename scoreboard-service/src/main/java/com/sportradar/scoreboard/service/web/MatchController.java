@@ -5,7 +5,9 @@ import com.sportradar.scoreboard.exception.MatchNotFoundException;
 import com.sportradar.scoreboard.model.Match;
 import com.sportradar.scoreboard.service.web.dto.MatchResponse;
 import com.sportradar.scoreboard.service.web.dto.StartMatchRequest;
+import com.sportradar.scoreboard.service.security.SecurityConfig;
 import com.sportradar.scoreboard.service.web.dto.UpdateScoreRequest;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -25,6 +27,8 @@ import java.util.List;
  * Matches in progress. A match is addressed by its home and away team names in the path, the
  * same key the library uses: names are compared ignoring case and surrounding whitespace, and
  * the home/away order matters. Clients must URL-encode the names.
+ *
+ * <p>Reads are public; changes need the API key (see {@link SecurityConfig}).
  */
 @RestController
 @RequestMapping(MatchController.BASE_PATH)
@@ -39,6 +43,7 @@ public class MatchController {
     }
 
     /** Starts a match at 0–0. Not idempotent: starting the same match again gives 409. */
+    @SecurityRequirement(name = SecurityConfig.API_KEY_SCHEME)
     @PostMapping
     public ResponseEntity<MatchResponse> startMatch(@Valid @RequestBody StartMatchRequest request) {
         Match match = scoreboard.startMatch(request.homeTeam(), request.awayTeam());
@@ -66,6 +71,7 @@ public class MatchController {
     }
 
     /** Sets the absolute score. Idempotent; a lower score is accepted as a correction. */
+    @SecurityRequirement(name = SecurityConfig.API_KEY_SCHEME)
     @PutMapping("/{homeTeam}/{awayTeam}/score")
     public MatchResponse updateScore(@PathVariable String homeTeam, @PathVariable String awayTeam,
                                      @Valid @RequestBody UpdateScoreRequest request) {
@@ -74,6 +80,7 @@ public class MatchController {
     }
 
     /** Finishes the match and returns its final score. Finishing it again gives 404. */
+    @SecurityRequirement(name = SecurityConfig.API_KEY_SCHEME)
     @DeleteMapping("/{homeTeam}/{awayTeam}")
     public MatchResponse finishMatch(@PathVariable String homeTeam, @PathVariable String awayTeam) {
         return MatchResponse.from(scoreboard.finishMatch(homeTeam, awayTeam));

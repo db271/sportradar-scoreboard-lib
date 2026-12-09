@@ -14,3 +14,10 @@ management:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+
+scoreboard:
+  # Required: the service doesn't start without it. Clients send it in the X-API-Key header.
+  api-key: ${SCOREBOARD_API_KEY:}
+  sse:
+    timeout: 30m
+    queue-capacity: 256

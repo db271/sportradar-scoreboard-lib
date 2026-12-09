@@ -3,6 +3,7 @@ package com.sportradar.scoreboard.service.web;
 import com.sportradar.scoreboard.Scoreboard;
 import com.sportradar.scoreboard.model.Match;
 import com.sportradar.scoreboard.service.config.ScoreboardConfig;
+import com.sportradar.scoreboard.service.security.SecurityConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -20,10 +21,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * HTTP contract of the API: status codes, bodies and the error mapping. Uses the real
  * {@link Scoreboard}, so these tests also check that the library's rules reach the client.
  */
-@WebMvcTest({MatchController.class, TeamController.class})
-@Import(ScoreboardConfig.class)
+@WebMvcTest(controllers = {MatchController.class, TeamController.class},
+        properties = "scoreboard.api-key=" + MatchControllerTest.API_KEY)
+@Import({ScoreboardConfig.class, SecurityConfig.class})
 class MatchControllerTest {
 
+    static final String API_KEY = "test-key";
     private static final String PROBLEM_JSON = "application/problem+json";
 
     @Autowired
@@ -90,7 +93,8 @@ class MatchControllerTest {
 
         @Test
         void rejectsMalformedJson() {
-            assertThat(mvc.post().uri("/api/v1/matches").contentType(MediaType.APPLICATION_JSON).content("{"))
+            assertThat(mvc.post().uri("/api/v1/matches").header("X-API-Key", API_KEY)
+                    .contentType(MediaType.APPLICATION_JSON).content("{"))
                     .hasStatus(HttpStatus.BAD_REQUEST)
                     .hasContentType(PROBLEM_JSON);
         }
@@ -193,7 +197,7 @@ class MatchControllerTest {
         void rejectsMissingScore() {
             start("Spain", "Brazil");
 
-            assertThat(mvc.put().uri("/api/v1/matches/Spain/Brazil/score")
+            assertThat(mvc.put().uri("/api/v1/matches/Spain/Brazil/score").header("X-API-Key", API_KEY)
                     .contentType(MediaType.APPLICATION_JSON).content("{\"homeScore\":1}"))
                     .hasStatus(HttpStatus.BAD_REQUEST)
                     .hasContentType(PROBLEM_JSON);
@@ -251,21 +255,66 @@ class MatchControllerTest {
         }
     }
 
+    @Nested
+    class Security {
+
+        @Test
+        void rejectsWriteWithoutApiKey() {
+            assertThat(mvc.post().uri("/api/v1/matches")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"homeTeam\":\"Spain\",\"awayTeam\":\"Brazil\"}"))
+                    .hasStatus(HttpStatus.UNAUTHORIZED)
+                    .hasContentType(PROBLEM_JSON)
+                    .bodyJson().isLenientlyEqualTo("""
+                            {"status":401,"title":"Unauthorized"}
+                            """);
+            assertThat(scoreboard.getSummary()).isEmpty();
+        }
+
+        @Test
+        void rejectsWriteWithWrongApiKey() {
+            start("Spain", "Brazil");
+
+            assertThat(mvc.put().uri("/api/v1/matches/Spain/Brazil/score").header("X-API-Key", API_KEY + "x")
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"homeScore\":1,\"awayScore\":0}"))
+                    .hasStatus(HttpStatus.UNAUTHORIZED);
+            assertThat(mvc.delete().uri("/api/v1/matches/Spain/Brazil").header("X-API-Key", ""))
+                    .hasStatus(HttpStatus.UNAUTHORIZED);
+            assertThat(scoreboard.findMatch("Spain", "Brazil")).hasValueSatisfying(
+                    match -> assertThat(match.totalScore()).isZero());
+        }
+
+        @Test
+        void allowsReadsWithoutApiKey() {
+            start("Spain", "Brazil");
+
+            assertThat(mvc.get().uri("/api/v1/matches")).hasStatusOk();
+            assertThat(mvc.get().uri("/api/v1/matches/Spain/Brazil")).hasStatusOk();
+            assertThat(mvc.get().uri("/api/v1/teams/Spain/goals")).hasStatusOk();
+        }
+
+        @Test
+        void doesNotCreateSessions() {
+            assertThat(start("Spain", "Brazil")).doesNotContainHeader("Set-Cookie");
+        }
+    }
+
     private MvcTestResult start(String homeTeam, String awayTeam) {
-        return mvc.post().uri("/api/v1/matches")
+        return mvc.post().uri("/api/v1/matches").header("X-API-Key", API_KEY)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"homeTeam\":\"%s\",\"awayTeam\":\"%s\"}".formatted(homeTeam, awayTeam))
                 .exchange();
     }
 
     private MvcTestResult score(String homeTeam, String awayTeam, int homeScore, int awayScore) {
-        return mvc.put().uri("/api/v1/matches/{home}/{away}/score", homeTeam, awayTeam)
+        return mvc.put().uri("/api/v1/matches/{home}/{away}/score", homeTeam, awayTeam).header("X-API-Key", API_KEY)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"homeScore\":%d,\"awayScore\":%d}".formatted(homeScore, awayScore))
                 .exchange();
     }
 
     private MvcTestResult finish(String homeTeam, String awayTeam) {
-        return mvc.delete().uri("/api/v1/matches/{home}/{away}", homeTeam, awayTeam).exchange();
+        return mvc.delete().uri("/api/v1/matches/{home}/{away}", homeTeam, awayTeam)
+                .header("X-API-Key", API_KEY).exchange();
     }
 }
