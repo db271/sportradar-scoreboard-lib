@@ -11,13 +11,15 @@ The full design, including every option considered, is in
 - Java 21 or newer
 - Maven 3.8 or newer
 
-The library has no runtime dependencies. JUnit 5 and AssertJ are used for tests only.
+The library has no runtime dependencies. JUnit 5 and AssertJ are used for tests only. The
+REST service uses Spring Boot 4.
 
 ## Modules
 
 | Module | Artifact | What it is |
 |--------|----------|------------|
 | `scoreboard-core` | `scoreboard-lib` | The library described in this README. No runtime dependencies. |
+| `scoreboard-service` | `scoreboard-service` | A Spring Boot REST service on top of the library. See [REST service](#rest-service). |
 
 The root `pom.xml` is a parent that holds only shared build settings (Java version, compiler
 strictness, pinned plugins).
@@ -25,7 +27,7 @@ strictness, pinned plugins).
 ## Build and test
 
 ```bash
-mvn verify     # compile, run the 107 tests, build scoreboard-core/target/scoreboard-lib-1.0.0-SNAPSHOT.jar
+mvn verify     # compile, run all tests, build the library jar and the service's executable jar
 mvn install    # also install it to the local Maven repository
 ```
 
@@ -67,6 +69,7 @@ scoreboard.addListener((previous, current) ->
 | `Match updateScore(home, away, homeScore, awayScore)` | Sets the absolute score; lower values are accepted as corrections. Throws `MatchNotFoundException` if the match isn't in progress. |
 | `Match finishMatch(home, away)` | Removes the match and returns it with its final score. Throws `MatchNotFoundException` if the match isn't in progress. |
 | `List<Match> getSummary()` | Matches in progress, highest total score first; ties go to the most recently started match. Returns an unmodifiable copy. |
+| `Optional<Match> findMatch(home, away)` | The match in progress between these teams, or empty. Same name rules as the other operations. |
 | `int getGoals(team)` | Goals of the team in its match in progress, home or away; the name is compared ignoring case and surrounding whitespace. Throws `TeamNotPlayingException` if the team isn't playing. |
 | `addListener` / `removeListener` | Register or unregister a `ScoreChangeListener` (the extra feature). |
 
@@ -137,7 +140,7 @@ I chose:
   scores before anything is stored. Exceptions say what went wrong (`Team 'Mexico' is already playing in a match in progress:
   Mexico 0 – Canada 5`), and a failed operation never changes the board.
 - **Tests are behaviour specifications.** `ScoreboardTest` is grouped by operation, and the
-  task's example scenario is a test of its own. 107 tests cover validation, ordering,
+  task's example scenario is a test of its own. 115 tests cover validation, ordering,
   corrections, concurrency and the listener's guarantees.
 
 ## Trade-offs
@@ -197,8 +200,47 @@ From #3 on, each PR was reviewed right after it was opened, and the findings wer
 before merging. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow
 and [AI.md](AI.md) for how AI tools were used, including the full prompt history.
 
-## Next: REST service
+## REST service
 
-The plan to offer the library as a Spring Boot REST service (multi-module build, API,
-live push over SSE, API-key auth, Postgres persistence, Docker and CI) is in
-[`design/REST_SERVICE_PLAN.md`](design/REST_SERVICE_PLAN.md).
+`scoreboard-service` exposes the library over HTTP. It is a thin adapter: every rule
+described above (name matching, one live match per team, corrections, ordering) comes from
+the library. The plan and the remaining steps (live push over SSE, API-key auth, Postgres,
+Docker) are in [`design/REST_SERVICE_PLAN.md`](design/REST_SERVICE_PLAN.md).
+
+```bash
+mvn install -DskipTests
+java -jar scoreboard-service/target/scoreboard-service-1.0.0-SNAPSHOT.jar   # port 8080
+
+curl -X POST localhost:8080/api/v1/matches -H 'Content-Type: application/json' \
+     -d '{"homeTeam":"Mexico","awayTeam":"Canada"}'
+curl -X PUT localhost:8080/api/v1/matches/Mexico/Canada/score -H 'Content-Type: application/json' \
+     -d '{"homeScore":0,"awayScore":5}'
+curl localhost:8080/api/v1/matches
+```
+
+| Request | Library call | Success | Errors |
+|---------|--------------|---------|--------|
+| `POST /api/v1/matches` `{homeTeam, awayTeam}` | `startMatch` | 201 + `Location` | 400, 409 team already playing |
+| `GET /api/v1/matches` | `getSummary` | 200, ordered summary | |
+| `GET /api/v1/matches/{home}/{away}` | `findMatch` | 200 | 404 |
+| `PUT /api/v1/matches/{home}/{away}/score` `{homeScore, awayScore}` | `updateScore` | 200 | 400, 404 |
+| `DELETE /api/v1/matches/{home}/{away}` | `finishMatch` | 200 + final score | 404 |
+| `GET /api/v1/teams/{team}/goals` | `getGoals` | 200 `{team, goals}` | 404 |
+
+A match is returned as `{homeTeam, awayTeam, homeScore, awayScore, totalScore}`. Errors are
+[RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details
+(`application/problem+json`). Invalid input gives 400. A match or team that isn't in progress
+gives 404. A team that is already playing gives 409, and the body has a `team` field.
+Unexpected errors give 500 with a generic message, and the details are only logged.
+
+Things to know:
+- **Team names go in the path**, so clients must URL-encode them, for example
+  `C%C3%B4te%20d'Ivoire`. The server rejects an encoded `/` (`%2F`) with 400, so a team name
+  can't contain `/`.
+- **Retries.** `PUT …/score` is idempotent because scores are absolute. Repeating `POST`
+  gives 409, and repeating `DELETE` gives 404.
+- **One instance only.** The scoreboard's lock protects a single JVM, and matches are kept in
+  memory, so a restart loses them. Persistence comes in a later PR.
+- Requests run on virtual threads.
+- `/actuator/health`, `/actuator/info` and `/actuator/metrics` are exposed.
+- The OpenAPI document is at `/v3/api-docs`, and Swagger UI at `/swagger-ui.html`.

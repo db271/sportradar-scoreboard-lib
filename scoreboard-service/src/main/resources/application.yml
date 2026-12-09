@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: scoreboard-service
+  threads:
+    virtual:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
