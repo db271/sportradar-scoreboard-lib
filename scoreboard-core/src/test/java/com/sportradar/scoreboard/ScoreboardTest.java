@@ -285,6 +285,54 @@ class ScoreboardTest {
     }
 
     @Nested
+    class FindMatch {
+
+        @Test
+        void returnsMatchInProgress() {
+            startWithScore("Spain", "Brazil", 10, 2);
+
+            assertThat(scoreboard.findMatch("Spain", "Brazil"))
+                    .hasValueSatisfying(match -> assertThat(match).hasToString("Spain 10 – Brazil 2"));
+        }
+
+        @Test
+        void matchesTeamsIgnoringCaseAndWhitespace() {
+            scoreboard.startMatch("Spain", "Brazil");
+
+            assertThat(scoreboard.findMatch(" spain", "BRAZIL ")).isPresent();
+        }
+
+        @Test
+        void isEmptyWhenHomeAndAwayAreSwapped() {
+            scoreboard.startMatch("Spain", "Brazil");
+
+            assertThat(scoreboard.findMatch("Brazil", "Spain")).isEmpty();
+        }
+
+        @Test
+        void isEmptyForUnknownOrFinishedMatch() {
+            scoreboard.startMatch("Spain", "Brazil");
+            scoreboard.finishMatch("Spain", "Brazil");
+
+            assertThat(scoreboard.findMatch("Spain", "Brazil")).isEmpty();
+            assertThat(scoreboard.findMatch("Mexico", "Canada")).isEmpty();
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = " ")
+        void rejectsInvalidTeamName(String team) {
+            assertThatIllegalArgumentException().isThrownBy(() -> scoreboard.findMatch(team, "Brazil"));
+            assertThatIllegalArgumentException().isThrownBy(() -> scoreboard.findMatch("Spain", team));
+        }
+
+        @Test
+        void rejectsTeamPlayingItself() {
+            assertThatIllegalArgumentException().isThrownBy(() -> scoreboard.findMatch("Spain", " spain"));
+        }
+    }
+
+    @Nested
     class GetSummary {
 
         @Test

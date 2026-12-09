@@ -11,6 +11,7 @@
 
     <modules>
         <module>scoreboard-core</module>
+        <module>scoreboard-service</module>
     </modules>
 
     <name>Live Football World Cup Scoreboard (parent)</name>
