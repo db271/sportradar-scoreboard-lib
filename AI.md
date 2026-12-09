@@ -83,6 +83,7 @@ My prompts, verbatim (including typos), with a short note on what came out of ea
 | 19 | write it to file next to design file as the first PR and next PR we will create base on this plan | `design/REST_SERVICE_PLAN.md`, linked from the README. |
 | 20 | ok, go ahead with the implementatinon and PR's | PR #8: multi-module build (`scoreboard-core` under a parent POM) and a GitHub Actions build. I had started stacking the next PRs on top of it, which I stopped (next prompt). |
 | 21 | last PR I merge, please make first like PR after PR, and after my approval I will let you know to take next PR. go with next PR. | One PR at a time, each from `main`. This PR: `Scoreboard.findMatch` and the `scoreboard-service` module (Spring Boot 4.2, ProblemDetail errors, Actuator, OpenAPI). Building it showed that `@PathVariable` needs the `-parameters` compiler flag, which `spring-boot-starter-parent` normally sets; the service POM now sets it. |
+| 22 | go ahead with next | PR: live score updates over SSE and API-key auth on writes (plan steps 4+5). The tests caught that a 3-slot queue drops a fast burst by design. A 40 s integration run then showed that Boot's graceful shutdown waited 30 s for open SSE streams; the broadcaster is now a `SmartLifecycle` that closes the streams first (shutdown 205 ms). |
 
 ## Artifacts that guided the implementation
 

@@ -204,17 +204,18 @@ and [AI.md](AI.md) for how AI tools were used, including the full prompt history
 
 `scoreboard-service` exposes the library over HTTP. It is a thin adapter: every rule
 described above (name matching, one live match per team, corrections, ordering) comes from
-the library. The plan and the remaining steps (live push over SSE, API-key auth, Postgres,
-Docker) are in [`design/REST_SERVICE_PLAN.md`](design/REST_SERVICE_PLAN.md).
+the library. The plan and the remaining steps (Postgres, Docker) are in
+[`design/REST_SERVICE_PLAN.md`](design/REST_SERVICE_PLAN.md).
 
 ```bash
 mvn install -DskipTests
-java -jar scoreboard-service/target/scoreboard-service-1.0.0-SNAPSHOT.jar   # port 8080
+SCOREBOARD_API_KEY=change-me java -jar scoreboard-service/target/scoreboard-service-1.0.0-SNAPSHOT.jar
 
-curl -X POST localhost:8080/api/v1/matches -H 'Content-Type: application/json' \
-     -d '{"homeTeam":"Mexico","awayTeam":"Canada"}'
-curl -X PUT localhost:8080/api/v1/matches/Mexico/Canada/score -H 'Content-Type: application/json' \
-     -d '{"homeScore":0,"awayScore":5}'
+curl -N localhost:8080/api/v1/matches/events &      # live updates (in another terminal)
+curl -X POST localhost:8080/api/v1/matches -H 'X-API-Key: change-me' \
+     -H 'Content-Type: application/json' -d '{"homeTeam":"Mexico","awayTeam":"Canada"}'
+curl -X PUT localhost:8080/api/v1/matches/Mexico/Canada/score -H 'X-API-Key: change-me' \
+     -H 'Content-Type: application/json' -d '{"homeScore":0,"awayScore":5}'
 curl localhost:8080/api/v1/matches
 ```
 
@@ -226,6 +227,31 @@ curl localhost:8080/api/v1/matches
 | `PUT /api/v1/matches/{home}/{away}/score` `{homeScore, awayScore}` | `updateScore` | 200 | 400, 404 |
 | `DELETE /api/v1/matches/{home}/{away}` | `finishMatch` | 200 + final score | 404 |
 | `GET /api/v1/teams/{team}/goals` | `getGoals` | 200 `{team, goals}` | 404 |
+| `GET /api/v1/matches/events` | `ScoreChangeListener` | `text/event-stream` | |
+
+**Authentication.** Requests that change the board (`POST`, `PUT`, `DELETE`) need the
+`X-API-Key` header. Without it, or with a wrong key, they get 401. Reads, the event stream,
+`/actuator/health`, `/actuator/info` and the API docs are public. The other actuator
+endpoints need the key too. The service doesn't start unless a key is set in
+`SCOREBOARD_API_KEY` (property `scoreboard.api-key`). Keys are compared through SHA-256
+digests in constant time, and the key never appears in logs. The API is stateless: there are
+no sessions or cookies, so it needs no CSRF protection.
+
+**Live updates.** `GET /api/v1/matches/events` is a
+[Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html) stream.
+It starts with a `summary` event (the current summary), followed by one `score-changed` event
+(`{previous, current}`) for each score change:
+- **Isolation.** Each client has its own queue and sender thread, so a slow client never
+  delays `updateScore` or the other clients.
+- **Order.** Events reach each client in order.
+- **Slow clients.** A client that falls more than `scoreboard.sse.queue-capacity` (256)
+  events behind is disconnected, and gets a fresh summary when it reconnects.
+- **Timeout.** Streams close after `scoreboard.sse.timeout` (30 min); `EventSource`
+  reconnects on its own.
+- **Shutdown.** Streams are closed before graceful shutdown starts, so open streams don't
+  hold the shutdown up.
+- **Not streamed yet.** Starting and finishing matches don't produce events, because the
+  library listener only reports score changes.
 
 A match is returned as `{homeTeam, awayTeam, homeScore, awayScore, totalScore}`. Errors are
 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details
@@ -240,7 +266,8 @@ Things to know:
 - **Retries.** `PUT …/score` is idempotent because scores are absolute. Repeating `POST`
   gives 409, and repeating `DELETE` gives 404.
 - **One instance only.** The scoreboard's lock protects a single JVM, and matches are kept in
-  memory, so a restart loses them. Persistence comes in a later PR.
+  memory, so a restart loses them. Persistence comes in a later PR. Event streams are also
+  per instance.
 - Requests run on virtual threads.
-- `/actuator/health`, `/actuator/info` and `/actuator/metrics` are exposed.
+- `/actuator/health`, `/actuator/info` and `/actuator/metrics` are exposed (metrics need the key).
 - The OpenAPI document is at `/v3/api-docs`, and Swagger UI at `/swagger-ui.html`.
