@@ -81,6 +81,7 @@ My prompts, verbatim (including typos), with a short note on what came out of ea
 | 17 | zwrocic liczbę goli na podstawie nazwy druzyny. Jeżeli masz jakieś pytania albo chcesz doprecyzować coś, to proszę się zapytaj. Proszę też zaproponuj zmiany w kodzie. | Claude asked three questions; I chose: goals in the team's current match only, an exception when the team isn't playing, and a separate PR. PR #6 adds `Scoreboard.getGoals(team)`, `Match.goalsOf(team)` and `TeamNotPlayingException`. |
 | 18 | We want to make from this library REST service. Could you provide some proposition to it? What we should change and what we should look for? Could you create some plan for it? If you have any questions, let me know. | Claude asked four questions; I chose a multi-module build, Spring Boot, team names in the URL paths, and all four extras (SSE, auth on writes, persistence, Docker + CI), with this note: "please plan all this features, but we could do them in separte PRs, please add this to the plan. If they are small PR's we can merge them." The result was a plan of 8 PRs. |
 | 19 | write it to file next to design file as the first PR and next PR we will create base on this plan | `design/REST_SERVICE_PLAN.md`, linked from the README. |
+| 20 | ok, go ahead with the implementatinon and PR's | The plan delivered as four stacked PRs, merging the small steps as the plan allows: multi-module build + CI; `findMatch` + REST API; SSE + API-key auth; Postgres + Docker. |
 
 ## Artifacts that guided the implementation
 

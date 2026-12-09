@@ -13,12 +13,24 @@ The full design, including every option considered, is in
 
 The library has no runtime dependencies. JUnit 5 and AssertJ are used for tests only.
 
+## Modules
+
+| Module | Artifact | What it is |
+|--------|----------|------------|
+| `scoreboard-core` | `scoreboard-lib` | The library described in this README. No runtime dependencies. |
+
+The root `pom.xml` is a parent that holds only shared build settings (Java version, compiler
+strictness, pinned plugins).
+
 ## Build and test
 
 ```bash
-mvn verify     # compile, run the 96 tests, build target/scoreboard-lib-1.0.0-SNAPSHOT.jar
+mvn verify     # compile, run the 107 tests, build scoreboard-core/target/scoreboard-lib-1.0.0-SNAPSHOT.jar
 mvn install    # also install it to the local Maven repository
 ```
+
+GitHub Actions runs `mvn verify` on every pull request and on `main`
+([`.github/workflows/build.yml`](.github/workflows/build.yml)).
 
 One test makes a listener fail on purpose, so the output contains a WARNING with a stack
 trace saying `listener failure (expected by test)`. That's expected.
@@ -125,7 +137,7 @@ I chose:
   scores before anything is stored. Exceptions say what went wrong (`Team 'Mexico' is already playing in a match in progress:
   Mexico 0 – Canada 5`), and a failed operation never changes the board.
 - **Tests are behaviour specifications.** `ScoreboardTest` is grouped by operation, and the
-  task's example scenario is a test of its own. 96 tests cover validation, ordering,
+  task's example scenario is a test of its own. 107 tests cover validation, ordering,
   corrections, concurrency and the listener's guarantees.
 
 ## Trade-offs
